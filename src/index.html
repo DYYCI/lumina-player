@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file:; media-src 'self' file: blob: data: https: http:; connect-src 'self' file: data: blob: https: http:; font-src 'self'; worker-src 'self' blob:;" />
+<title>流光播放器</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<!-- ================= 图标雪碧 ================= -->
+<svg style="display:none" aria-hidden="true">
+  <defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5cdcff"/>
+      <stop offset="0.55" stop-color="#12b5ff"/>
+      <stop offset="1" stop-color="#0a7bff"/>
+    </linearGradient>
+  </defs>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.14v13.72c0 .8.87 1.3 1.56.9l11.06-6.86a1.06 1.06 0 0 0 0-1.8L9.56 4.24A1.06 1.06 0 0 0 8 5.14z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1.4"/><rect x="14" y="4.5" width="4" height="15" rx="1.4"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18.5 5.3v13.4c0 .85-.93 1.37-1.65.93l-9.6-6.02V19a1 1 0 0 1-2 0V5a1 1 0 0 1 2 0v5.39l9.6-6.02c.72-.44 1.65.08 1.65.93z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5.5 5.3v13.4c0 .85.93 1.37 1.65.93l9.6-6.02V19a1 1 0 0 0 2 0V5a1 1 0 0 0-2 0v5.39l-9.6-6.02c-.72-.44-1.65.08-1.65.93z"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11.6 4.3 6.9 8.1H3.9c-.5 0-.9.4-.9.9v6c0 .5.4.9.9.9h3l4.7 3.8c.58.47 1.44.06 1.44-.7V5c0-.76-.86-1.17-1.44-.7z"/><path d="M16.2 8.4a5 5 0 0 1 0 7.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18.9 5.7a8.6 8.6 0 0 1 0 12.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-vol-low" viewBox="0 0 24 24"><path d="M11.6 4.3 6.9 8.1H3.9c-.5 0-.9.4-.9.9v6c0 .5.4.9.9.9h3l4.7 3.8c.58.47 1.44.06 1.44-.7V5c0-.76-.86-1.17-1.44-.7z"/><path d="M16.2 8.4a5 5 0 0 1 0 7.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11.6 4.3 6.9 8.1H3.9c-.5 0-.9.4-.9.9v6c0 .5.4.9.9.9h3l4.7 3.8c.58.47 1.44.06 1.44-.7V5c0-.76-.86-1.17-1.44-.7z"/><path d="m16.4 9.4 5.2 5.2M21.6 9.4l-5.2 5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-speed" viewBox="0 0 24 24"><path d="M12 4a8 8 0 0 0-8 8h16a8 8 0 0 0-8-8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m12 12 4.2-3.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12.4" r="1.6"/><path d="M4 15.6h16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-quality" viewBox="0 0 24 24"><rect x="2.6" y="5.2" width="18.8" height="12.2" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6.6 14.4V9.6l2.2 2.6 2.2-2.6v4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="14.4" y="9.6" width="3.6" height="4.8" rx=".9" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-sub" viewBox="0 0 24 24"><rect x="2.6" y="5" width="18.8" height="14" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6.6 13.6h3.4M6.6 16.2h6M13.4 13.6h4M15.4 16.2h2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="2.6" y="4.6" width="18.8" height="12.6" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.6 20.4h6.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M6.6 8.6v4.4h4.4M17.4 11.4V7h-4.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.2h2.9l1.4-2.2h7.4l1.4 2.2H20a1.6 1.6 0 0 1 1.6 1.6v8.2A1.6 1.6 0 0 1 20 19.6H4a1.6 1.6 0 0 1-1.6-1.6v-8.2A1.6 1.6 0 0 1 4 8.2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13.6" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-pip" viewBox="0 0 24 24"><rect x="2.6" y="4.8" width="18.8" height="14.4" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="11.4" y="11.4" width="7.6" height="5.6" rx="1.3" fill="currentColor" opacity=".85"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M4.6 10.2A5.4 5.4 0 0 1 10 4.8h6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m14.4 2.4 2.6 2.4-2.6 2.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.4 13.8A5.4 5.4 0 0 1 14 19.2H7.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m9.6 21.6-2.6-2.4 2.6-2.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M19.1 14.4a1.5 1.5 0 0 0 .3 1.65l.06.06a1.8 1.8 0 1 1-2.55 2.55l-.06-.06a1.5 1.5 0 0 0-1.65-.3 1.5 1.5 0 0 0-.9 1.37v.17a1.8 1.8 0 1 1-3.6 0v-.09a1.5 1.5 0 0 0-.98-1.37 1.5 1.5 0 0 0-1.65.3l-.06.06a1.8 1.8 0 1 1-2.55-2.55l.06-.06a1.5 1.5 0 0 0 .3-1.65 1.5 1.5 0 0 0-1.37-.9h-.17a1.8 1.8 0 1 1 0-3.6h.09a1.5 1.5 0 0 0 1.37-.98 1.5 1.5 0 0 0-.3-1.65l-.06-.06A1.8 1.8 0 1 1 7.99 4.9l.06.06a1.5 1.5 0 0 0 1.65.3h.07a1.5 1.5 0 0 0 .9-1.37v-.17a1.8 1.8 0 1 1 3.6 0v.09a1.5 1.5 0 0 0 .9 1.37 1.5 1.5 0 0 0 1.65-.3l.06-.06a1.8 1.8 0 1 1 2.55 2.55l-.06.06a1.5 1.5 0 0 0-.3 1.65v.07a1.5 1.5 0 0 0 1.37.9h.17a1.8 1.8 0 1 1 0 3.6h-.09a1.5 1.5 0 0 0-1.37.9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9.4V5.2c0-.66.54-1.2 1.2-1.2h4.2M20 9.4V5.2c0-.66-.54-1.2-1.2-1.2h-4.2M4 14.6v4.2c0 .66.54 1.2 1.2 1.2h4.2M20 14.6v4.2c0 .66-.54 1.2-1.2 1.2h-4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-full-exit" viewBox="0 0 24 24"><path d="M9.4 4v4.2c0 .66-.54 1.2-1.2 1.2H4M14.6 4v4.2c0 .66.54 1.2 1.2 1.2H20M9.4 20v-4.2c0-.66-.54-1.2-1.2-1.2H4M14.6 20v-4.2c0-.66.54-1.2 1.2-1.2H20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3.6h6l-.8 5.1 3.1 3.1v1.6h-4.4V20l-.9 1-.9-1v-6.6H6.7v-1.6l3.1-3.1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-restore" viewBox="0 0 24 24"><rect x="4.5" y="7.5" width="11" height="11" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 5.5h9.4c.9 0 1.6.7 1.6 1.6v9.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.4 7.2c0-1 .8-1.8 1.8-1.8h4l2 2.4h6.6c1 0 1.8.8 1.8 1.8v8.2c0 1-.8 1.8-1.8 1.8H5.2c-1 0-1.8-.8-1.8-1.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.2 13.8a3.6 3.6 0 0 0 5.1 0l2.6-2.6a3.6 3.6 0 0 0-5.1-5.1l-1.3 1.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M13.8 10.2a3.6 3.6 0 0 0-5.1 0l-2.6 2.6a3.6 3.6 0 0 0 5.1 5.1l1.3-1.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.6 4.2 4.2 8.8-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m8.5 5.5 6.6 6.5-6.6 6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 48 48"><rect x="2" y="8" width="44" height="32" rx="10" fill="url(#lg)"/><path d="M20 17.4v13.2c0 .9 1 1.45 1.75 1L33 25c.75-.45.75-1.55 0-2l-11.25-6.6c-.75-.45-1.75.1-1.75 1z" fill="#fff"/></symbol>
+  <symbol id="i-ff" viewBox="0 0 24 24"><path d="M3.4 5.5v13c0 .87.95 1.4 1.69.95l8.3-6.5a1.13 1.13 0 0 0 0-1.9l-8.3-6.5c-.74-.45-1.69.08-1.69.95z"/><path d="M12.2 5.5v13c0 .87.95 1.4 1.69.95l8.3-6.5a1.13 1.13 0 0 0 0-1.9l-8.3-6.5c-.74-.45-1.69.08-1.69.95z"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 16.6V4.4m0 0L7.4 9M12 4.4 16.6 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.4 15.4v2.8c0 1.1.9 2 2 2h11.2c1.1 0 2-.9 2-2v-2.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-bright" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+</svg>
+
+<!-- ================= 应用 ================= -->
+<div class="app" id="app">
+
+  <!-- 标题栏 / 播放页顶栏 -->
+  <header class="titlebar" id="titlebar">
+    <div class="tb-left">
+      <svg class="logo"><use href="#i-logo"/></svg>
+      <span class="brand">流光播放器</span>
+      <span class="ver-badge" id="verBadge"></span>
+      <span class="tb-divider"></span>
+      <span class="media-title" id="mediaTitle">未打开文件</span>
+      <span class="res-badge" id="resBadge" hidden></span>
+    </div>
+    <div class="tb-right">
+      <button class="tb-btn" id="tbPin" title="窗口置顶"><svg><use href="#i-pin"/></svg></button>
+      <button class="tb-btn" id="tbSettings" title="设置"><svg><use href="#i-gear"/></svg></button>
+      <span class="tb-divider"></span>
+      <button class="tb-btn" id="tbMin" title="最小化"><svg><use href="#i-min"/></svg></button>
+      <button class="tb-btn" id="tbMax" title="最大化"><svg><use href="#i-max"/></svg></button>
+      <button class="tb-btn close" id="tbClose" title="关闭"><svg><use href="#i-close"/></svg></button>
+    </div>
+  </header>
+
+  <!-- ============ 播放区 ============ -->
+  <main class="stage" id="stage">
+
+    <video id="video" playsinline preload="metadata"></video>
+    <div class="subtitle" id="subtitleLayer"></div>
+
+    <!-- 空状态 -->
+    <div class="empty" id="empty">
+      <div class="empty-logo"><svg><use href="#i-logo"/></svg></div>
+      <h1>把视频拖进来，或者</h1>
+      <div class="empty-actions">
+        <button class="btn primary" id="emptyOpen"><svg><use href="#i-folder"/></svg>打开文件</button>
+        <button class="btn ghost" id="emptyUrl"><svg><use href="#i-link"/></svg>打开链接</button>
+      </div>
+      <p class="empty-tip">支持 MP4 / WebM / MOV / MP3 / FLAC 等本地文件，以及 M3U8、MP4 直链<br/>也可以直接把文件或文件夹拖到窗口里</p>
+    </div>
+
+    <!-- 中央暂停按钮 -->
+    <button class="center-play" id="centerPlay" hidden><svg><use href="#i-play"/></svg></button>
+
+    <!-- 缓冲 -->
+    <div class="spinner" id="spinner" hidden><span></span></div>
+
+    <!-- 拖放提示 -->
+    <div class="dropzone" id="dropzone" hidden>
+      <div class="dz-inner"><svg><use href="#i-drop"/></svg><p>松手即可播放</p></div>
+    </div>
+
+    <!-- 快进快退反馈 -->
+    <div class="seek-flash" id="seekFlash" hidden></div>
+
+    <!-- 长按快进提示 -->
+    <div class="fast-hud" id="fastHud" hidden>
+      <svg class="fh-icon"><use href="#i-ff"/></svg>
+      <span class="fh-rate" id="fhRate">3.0x</span>
+      <span class="fh-sep"></span>
+      <span class="fh-tip" id="fhTip">快进中 · 松开恢复</span>
+    </div>
+
+    <!-- 底部控制条 -->
+    <div class="controls" id="controls">
+
+      <div class="progress-area">
+        <div class="progress" id="progress">
+          <div class="p-track">
+            <div class="p-buffer" id="pBuffer"></div>
+            <div class="p-played" id="pPlayed"></div>
+            <div class="p-mark" id="pMark" hidden></div>
+          </div>
+          <div class="p-knob" id="pKnob"></div>
+          <div class="p-tip" id="pTip"><span>00:00</span></div>
+        </div>
+      </div>
+
+      <div class="ctl-row">
+        <button class="ctl" id="btnPlay" title="播放 / 暂停（空格）"><svg><use href="#i-play"/></svg></button>
+        <button class="ctl" id="btnPrev" title="上一个（PageUp）"><svg><use href="#i-prev"/></svg></button>
+        <button class="ctl" id="btnNext" title="下一个（PageDown）"><svg><use href="#i-next"/></svg></button>
+
+        <div class="volume" id="volume">
+          <button class="ctl" id="btnMute" title="静音（M）"><svg><use href="#i-vol"/></svg></button>
+          <div class="vol-pop" id="volPop">
+            <div class="vol-slider" id="volSlider">
+              <div class="vol-fill" id="volFill"></div>
+              <div class="vol-dot" id="volDot"></div>
+            </div>
+            <input class="vol-num" id="volNum" type="number" min="0" max="100" step="1"
+                   inputmode="numeric" title="输入音量（0–100）">
+          </div>
+        </div>
+
+        <div class="time" id="timeLabel"><span id="tCur">00:00</span><i>/</i><span id="tDur">00:00</span></div>
+
+        <button class="chip" id="btnSkipIntro" hidden>跳过片头</button>
+
+        <div class="spacer"></div>
+
+        <button class="ctl wide" id="btnRate" title="播放速度">1.0x</button>
+        <button class="ctl wide" id="btnQuality" title="清晰度" hidden>自动</button>
+
+        <button class="ctl" id="btnSub" title="字幕"><svg><use href="#i-sub"/></svg></button>
+        <button class="ctl" id="btnScreen" title="画面"><svg><use href="#i-screen"/></svg></button>
+        <button class="ctl" id="btnShot" title="截图（S）"><svg><use href="#i-camera"/></svg></button>
+        <button class="ctl" id="btnPip" title="画中画（P）"><svg><use href="#i-pip"/></svg></button>
+        <button class="ctl" id="btnLoop" title="循环模式"><svg><use href="#i-loop"/></svg></button>
+        <button class="ctl" id="btnQueue" title="播放队列"><svg><use href="#i-list"/></svg></button>
+        <button class="ctl" id="btnSettings" title="设置"><svg><use href="#i-gear"/></svg></button>
+        <button class="ctl" id="btnFull" title="全屏（F）"><svg><use href="#i-full"/></svg></button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ============ 播放队列抽屉 ============ -->
+  <aside class="queue" id="queue">
+    <div class="queue-head">
+      <span>播放队列</span>
+      <em id="queueCount">0</em>
+      <button class="mini" id="queueClose"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="queue-list" id="queueList"></div>
+    <div class="queue-foot">
+      <button class="btn ghost sm" id="queueAdd"><svg><use href="#i-folder"/></svg>添加文件</button>
+      <button class="btn ghost sm" id="queueClear">清空</button>
+    </div>
+  </aside>
+
+  <!-- ============ 设置面板 ============ -->
+  <aside class="settings" id="settings">
+    <div class="set-head">
+      <span>设置</span>
+      <button class="mini" id="setClose"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <nav class="set-tabs">
+      <button class="tab active" data-tab="play">播放</button>
+      <button class="tab" data-tab="picture">画面</button>
+      <button class="tab" data-tab="subtitle">字幕</button>
+      <button class="tab" data-tab="keys">快捷键</button>
+      <button class="tab" data-tab="about">关于</button>
+    </nav>
+    <div class="set-body" id="setBody">
+
+      <!-- 播放 -->
+      <section class="pane active" data-pane="play">
+        <div class="group-title">基本</div>
+        <label class="row"><span>自动连播下一个</span><input type="checkbox" data-set="autoNext"></label>
+        <label class="row"><span>记忆播放进度<em>下次打开从断开处继续</em></span><input type="checkbox" data-set="resume"></label>
+        <label class="row"><span>恢复进度时提示</span><input type="checkbox" data-set="resumeTip"></label>
+        <label class="row"><span>默认播放速度</span>
+          <span class="num-box">
+            <input class="num" type="number" data-num="defaultRate" list="ratePresets"
+                   min="0.1" max="4" step="0.05" inputmode="decimal"><i>x</i>
+          </span>
+        </label>
+        <datalist id="ratePresets">
+          <option value="0.5"></option><option value="0.75"></option><option value="1"></option>
+          <option value="1.25"></option><option value="1.5"></option><option value="2"></option><option value="3"></option>
+        </datalist>
+        <label class="row"><span>默认音量</span>
+          <input type="range" min="0" max="100" step="1" data-set="defaultVolume">
+          <span class="num-box"><input class="num" type="number" data-num="defaultVolume" min="0" max="100" step="1" inputmode="numeric"><i>%</i></span>
+        </label>
+
+        <div class="group-title">操作习惯</div>
+        <label class="row"><span>滚轮调节音量</span><input type="checkbox" data-set="wheelVolume"></label>
+        <label class="row"><span>双击全屏 / 还原</span><input type="checkbox" data-set="dblclickFull"></label>
+        <label class="row"><span>单击画面暂停</span><input type="checkbox" data-set="clickPause"></label>
+        <label class="row"><span>长按快进<em>按住 → 键或鼠标左键</em></span><input type="checkbox" data-set="longPressFF"></label>
+        <label class="row"><span>长按快进倍速</span>
+          <input type="range" min="1.1" max="8" step="0.1" data-set="longPressRate">
+          <span class="num-box"><input class="num" type="number" data-num="longPressRate" min="1.1" max="8" step="0.1" inputmode="decimal"><i>x</i></span>
+        </label>
+        <label class="row"><span>长按判定时间</span>
+          <input type="range" min="100" max="1500" step="50" data-set="longPressDelay">
+          <span class="num-box"><input class="num" type="number" data-num="longPressDelay" min="100" max="1500" step="10" inputmode="numeric"><i>ms</i></span>
+        </label>
+        <label class="row"><span>播放时自动隐藏控制条</span><input type="checkbox" data-set="autoHide"></label>
+        <label class="row"><span>控制条隐藏延迟</span>
+          <input type="range" min="500" max="10000" step="100" data-set="hideDelay">
+          <span class="num-box"><input class="num" type="number" data-num="hideDelay" min="0.5" max="10" step="0.1" inputmode="decimal"><i>s</i></span>
+        </label>
+        <label class="row"><span>显示缓冲进度</span><input type="checkbox" data-set="showBuffer"></label>
+
+        <div class="group-title">跳过</div>
+        <label class="row"><span>自动跳过片头</span>
+          <input type="range" min="0" max="300" step="1" data-set="skipIntro">
+          <span class="num-box"><input class="num" type="number" data-num="skipIntro" min="0" max="300" step="1" inputmode="numeric"><i>s</i></span>
+        </label>
+        <label class="row"><span>自动跳过片尾</span>
+          <input type="range" min="0" max="300" step="1" data-set="skipOutro">
+          <span class="num-box"><input class="num" type="number" data-num="skipOutro" min="0" max="300" step="1" inputmode="numeric"><i>s</i></span>
+        </label>
+        <p class="hint">单位：秒，0 表示不跳过。片头在开始播放时自动跳到该时间。</p>
+      </section>
+
+      <!-- 画面 -->
+      <section class="pane" data-pane="picture">
+        <div class="group-title">画面比例</div>
+        <div class="seg" data-seg="aspect">
+          <button data-v="contain">适应</button>
+          <button data-v="cover">填充</button>
+          <button data-v="fill">拉伸</button>
+          <button data-v="16:9">16:9</button>
+          <button data-v="4:3">4:3</button>
+        </div>
+
+        <div class="group-title">调节</div>
+        <label class="row"><span>亮度</span><input type="range" min="50" max="150" step="1" data-set="brightness"><span class="num-box"><input class="num" type="number" data-num="brightness" min="50" max="150" step="1" inputmode="numeric"><i>%</i></span></label>
+        <label class="row"><span>对比度</span><input type="range" min="50" max="150" step="1" data-set="contrast"><span class="num-box"><input class="num" type="number" data-num="contrast" min="50" max="150" step="1" inputmode="numeric"><i>%</i></span></label>
+        <label class="row"><span>饱和度</span><input type="range" min="0" max="200" step="1" data-set="saturation"><span class="num-box"><input class="num" type="number" data-num="saturation" min="0" max="200" step="1" inputmode="numeric"><i>%</i></span></label>
+        <label class="row"><span>缩放</span><input type="range" min="50" max="200" step="1" data-set="zoom"><span class="num-box"><input class="num" type="number" data-num="zoom" min="50" max="200" step="1" inputmode="numeric"><i>%</i></span></label>
+
+        <div class="group-title">方向</div>
+        <div class="seg" data-seg="rotate">
+          <button data-v="0">0°</button>
+          <button data-v="90">90°</button>
+          <button data-v="180">180°</button>
+          <button data-v="270">270°</button>
+        </div>
+        <label class="row"><span>水平镜像</span><input type="checkbox" data-set="mirror"></label>
+
+        <div class="group-title">画面增强</div>
+        <label class="row"><span>锐化<em>弱化压缩噪点，让边缘更利</em></span><input type="checkbox" data-set="sharpen"></label>
+        <label class="row"><span>暗部提亮</span><input type="checkbox" data-set="shadowBoost"></label>
+
+        <button class="btn ghost wide" id="resetPicture">恢复画面默认值</button>
+      </section>
+
+      <!-- 字幕 -->
+      <section class="pane" data-pane="subtitle">
+        <div class="group-title">字幕文件</div>
+        <div class="sub-file" id="subFile">未载入字幕</div>
+        <div class="btn-row">
+          <button class="btn primary sm" id="subLoad">载入字幕</button>
+          <button class="btn ghost sm" id="subClear">移除</button>
+          <button class="btn ghost sm" id="subAuto">同目录匹配</button>
+        </div>
+        <p class="hint">支持 .srt / .vtt。同名同目录的字幕可自动匹配。</p>
+
+        <div class="group-title">样式</div>
+        <label class="row"><span>字号</span><input type="range" min="60" max="200" step="1" data-set="subSize"><span class="num-box"><input class="num" type="number" data-num="subSize" min="60" max="200" step="1" inputmode="numeric"><i>%</i></span></label>
+        <label class="row"><span>垂直位置</span><input type="range" min="0" max="40" step="1" data-set="subBottom"><span class="num-box"><input class="num" type="number" data-num="subBottom" min="0" max="40" step="1" inputmode="numeric"><i>%</i></span></label>
+        <label class="row"><span>描边</span><input type="checkbox" data-set="subStroke"></label>
+        <label class="row"><span>半透明背景</span><input type="checkbox" data-set="subBg"></label>
+        <label class="row"><span>延迟</span>
+          <input type="range" min="-10" max="10" step="0.1" data-set="subDelay">
+          <span class="num-box"><input class="num" type="number" data-num="subDelay" min="-10" max="10" step="0.1" inputmode="decimal"><i>s</i></span>
+        </label>
+      </section>
+
+      <!-- 快捷键 -->
+      <section class="pane" data-pane="keys">
+        <p class="hint">点击右侧按键可以改键，按 Esc 取消。</p>
+        <div class="keylist" id="keyList"></div>
+        <button class="btn ghost wide" id="resetKeys">恢复默认快捷键</button>
+      </section>
+
+      <!-- 关于 -->
+      <section class="pane" data-pane="about">
+        <div class="about-logo"><svg><use href="#i-logo"/></svg></div>
+        <div class="about-name">流光播放器</div>
+        <div class="about-ver" id="aboutVer">v1.0.0</div>
+        <p class="hint center">独立的本地 / 直链视频播放器<br/>仅播放你拥有播放权的媒体文件</p>
+
+        <div class="group-title">截图</div>
+        <label class="row"><span>保存目录</span></label>
+        <div class="path-row">
+          <input type="text" id="shotDir" readonly placeholder="默认：图片\流光截图">
+          <button class="btn ghost sm" id="pickDir">选择</button>
+          <button class="btn ghost sm" id="openDir">打开</button>
+        </div>
+        <label class="row"><span>截图格式</span>
+          <select data-set="shotFormat"><option value="png">PNG（无损）</option><option value="jpeg">JPG（体积小）</option></select>
+        </label>
+
+        <div class="group-title">环境</div>
+        <div class="kv"><span>Electron</span><b id="envEl">-</b></div>
+        <div class="kv"><span>Chromium</span><b id="envCr">-</b></div>
+        <div class="kv"><span>平台</span><b id="envPf">-</b></div>
+
+        <button class="btn danger wide" id="resetAll">恢复全部默认设置</button>
+      </section>
+    </div>
+  </aside>
+
+  <!-- ============ 通用弹出菜单 ============ -->
+  <div class="menu" id="menu" hidden></div>
+
+  <!-- ============ 链接输入弹层 ============ -->
+  <div class="modal" id="urlModal" hidden>
+    <div class="modal-card">
+      <h3>打开网络地址</h3>
+      <input type="text" id="urlInput" placeholder="粘贴 m3u8 / mp4 直链，例如 https://.../index.m3u8" spellcheck="false" />
+      <p class="hint">仅支持你拥有播放权或公开可播放的地址；带鉴权签名的私有地址可能无法直接播放。</p>
+      <div class="modal-actions">
+        <button class="btn ghost" id="urlCancel">取消</button>
+        <button class="btn primary" id="urlOk">播放</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="resume-tip" id="resumeTip" hidden>
+    <span id="resumeText">上次看到 00:00</span>
+    <button class="btn primary sm" id="resumeYes">继续</button>
+    <button class="btn ghost sm" id="resumeNo">从头</button>
+  </div>
+</div>
+
+<script src="../vendor/hls.min.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/player.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

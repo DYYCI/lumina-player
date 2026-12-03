@@ -1,0 +1,54 @@
+{
+  "name": "lumina-player",
+  "productName": "LuminaPlayer",
+  "version": "1.1.13",
+  "description": "流光播放器 v1.1.13",
+  "main": "main.js",
+  "author": "LY",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "dist": "electron-builder --win portable",
+    "predist": "node sync-desc.js",
+    "dist-dir": "electron-builder --win --dir"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.lumina.player",
+    "productName": "LuminaPlayer",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "vendor/**/*",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "asarUnpack": [
+      "vendor/mpv/**"
+    ],
+    "afterPack": "afterpack.js",
+    "portable": {
+      "artifactName": "LuminaPlayer-${version}-portable.exe"
+    },
+    "compression": "maximum"
+  }
+}
