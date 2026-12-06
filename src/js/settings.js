@@ -16,6 +16,7 @@
     defaultVolume: 10,
     wheelVolume: true,
     dblclickFull: true,
+    rightclickExitFull: true,
     clickPause: true,
     autoHide: true,
     hideDelay: 2500,

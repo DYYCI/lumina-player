@@ -81,7 +81,7 @@
     <div class="subtitle" id="subtitleLayer"></div>
 
     <!-- 空状态 -->
-    <div class="empty" id="empty">
+    <div class="empty hide" id="empty">
       <div class="empty-logo"><svg><use href="#i-logo"/></svg></div>
       <h1>把视频拖进来，或者</h1>
       <div class="empty-actions">
@@ -89,6 +89,14 @@
         <button class="btn ghost" id="emptyUrl"><svg><use href="#i-link"/></svg>打开链接</button>
       </div>
       <p class="empty-tip">支持 MP4 / WebM / MOV / MP3 / FLAC 等本地文件，以及 M3U8、MP4 直链<br/>也可以直接把文件或文件夹拖到窗口里</p>
+    </div>
+
+    <!-- 启动过渡：带文件打开时同步显示，避免闪空状态或透出桌面 -->
+    <div class="boot-splash" id="bootSplash" hidden>
+      <div class="bs-logo"><svg><use href="#i-logo"/></svg></div>
+      <div class="bs-ring"></div>
+      <p class="bs-label">正在打开视频…</p>
+      <p class="bs-file" id="bootFile"></p>
     </div>
 
     <!-- 中央暂停按钮 -->
@@ -219,6 +227,7 @@
         <div class="group-title">操作习惯</div>
         <label class="row"><span>滚轮调节音量</span><input type="checkbox" data-set="wheelVolume"></label>
         <label class="row"><span>双击全屏 / 还原</span><input type="checkbox" data-set="dblclickFull"></label>
+        <label class="row"><span>右键退出全屏<em>全屏时右击画面还原窗口</em></span><input type="checkbox" data-set="rightclickExitFull"></label>
         <label class="row"><span>单击画面暂停</span><input type="checkbox" data-set="clickPause"></label>
         <label class="row"><span>长按快进<em>按住 → 键或鼠标左键</em></span><input type="checkbox" data-set="longPressFF"></label>
         <label class="row"><span>长按快进倍速</span>

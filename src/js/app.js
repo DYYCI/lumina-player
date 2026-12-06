@@ -30,6 +30,40 @@
   const settingsEl = $('settings');
   const toastEl = $('toast');
   const resumeTip = $('resumeTip');
+  const bootSplash = $('bootSplash');
+  const bootFileEl = $('bootFile');
+
+  /* ---------------- 启动过渡态 ----------------
+     主进程把「双击打开的文件」随页面 query 同步传进来。这里在脚本顶层
+     （早于 DOMContentLoaded、早于首次绘制）就把界面切成「正在打开」，
+     保证窗口一出现既不是空状态引导，也不是 mpv 模式下透出桌面的透明区。 */
+  let STARTUP_PATHS = [];
+  let STARTUP_NAME = '';
+  try {
+    const q = new URLSearchParams(location.search);
+    const raw = q.get('startup');
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) STARTUP_PATHS = arr.filter((p) => typeof p === 'string' && p);
+    }
+    STARTUP_NAME = q.get('startupName') || '';
+  } catch { /* query 损坏时退化为普通启动 */ }
+  const hasStartup = STARTUP_PATHS.length > 0;
+
+  function hideBootSplash() {
+    if (!bootSplash || bootSplash.hidden) return;
+    bootSplash.classList.add('fade');
+    setTimeout(() => { bootSplash.hidden = true; }, 300);
+  }
+  if (hasStartup) {
+    emptyEl.classList.add('hide');
+    if (bootFileEl) bootFileEl.textContent = STARTUP_NAME || '本地视频';
+    if (bootSplash) {
+      bootSplash.hidden = false;
+      bootSplash.classList.remove('fade');
+      setTimeout(hideBootSplash, 5000);   // 兜底：异常时不让启动态永久挡住画面
+    }
+  }
 
   /* ---------------- 队列 ---------------- */
   let queue = [];
@@ -346,6 +380,27 @@
     paintFull();
   });
 
+  // 鼠标右键退出全屏：全屏时在画面区右击即还原（Esc 之外的第二个退出手势）。
+  // 用 contextmenu 而不是 mousedown + button===2，原因有三：
+  //   1) preventDefault() 能干净抑制 Chromium 自带的右键菜单；
+  //   2) 右键不触发 click（只触发未监听的 auxclick），不会误触「单击暂停」；
+  //   3) 长按快进的 pointerdown 只收 e.button===0，右键不会误触 3 倍速。
+  // 退出必须走 toggleFullscreen(false)：它同时改渲染层 .fs、主进程窗口全屏状态，
+  // 并触发 leave-full-screen 让 mpv 画面窗口恢复 42px 标题栏偏移；直接删 class
+  // 会让窗口仍处全屏、画面窗口边界错位。
+  // 输入类元素 / 面板内的右键保留原生行为（复制粘贴、选中），否则全屏下改
+  // 音量、倍速数值框时右键会莫名其妙退出全屏。
+  // 开关关闭时直接 return（在 preventDefault 之前）：与「双击全屏」关闭时一样，
+  // 对右键零干预，Chromium 原生菜单照常弹出。
+  const FS_RIGHT_KEEP = 'input,textarea,select,[contenteditable],.menu,.settings,.queue,.modal,.resume-tip';
+  stage.addEventListener('contextmenu', (e) => {
+    if (!app.classList.contains('fs')) return;   // 非全屏完全不干预，保持原有右键行为
+    if (!S().get('rightclickExitFull')) return;  // 设置开关：与 dblclickFull 同构
+    if (e.target.closest && e.target.closest(FS_RIGHT_KEEP)) return;
+    e.preventDefault();
+    P().toggleFullscreen(false).then(paintFull);
+  });
+
   /* ---------------- 倍速 ---------------- */
   const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   $('btnRate').addEventListener('click', (e) => {
@@ -537,6 +592,13 @@
 
   // mpv 状态事件 → 驱动 UI
   if (window.native && window.native.onMpvEvent) window.native.onMpvEvent((ev) => {
+    // 并行预启动命中：画面窗口已显示、owner 已建立、mpv 已放行且首帧已渲染 → 撤启动态。
+    if (ev.event === 'mpv-ready') hideBootSplash();
+    // 只在 mpv 真正开始播放（time-pos 向前推进）后撤启动态。
+    // file-loaded / duration / playback-restart 都早于首帧，用它们会提前撤掉
+    // 覆盖层，重新露出 mpv 模式下的透明窗口（透出桌面）。
+    // 判断不依赖 isMpv：enterMpv 是 async，事件可能早于标志位到达。
+    if (ev.event === 'property-change' && ev.name === 'time-pos' && Number(ev.data) > 0.2) hideBootSplash();
     if (!isMpv) return;
     if (ev.event === 'property-change') {
       if (ev.name === 'time-pos') {
@@ -793,6 +855,25 @@
     outroDone = false;
 
     emptyEl.classList.add('hide');
+
+    // Chromium 内置解码器不支持这些容器：先让它加载失败再自动切 mpv，
+    // 会白白耗掉 1~2 秒。双击打开时直接进 mpv 内核。
+    // （.mp4 内的 H.265 等编码不支持仍由 error → enterMpv 兜底）
+    const MPV_DIRECT_EXTS = ['mkv', 'avi', 'wmv', 'flv', 'rmvb', 'rm', 'ts',
+      'm2ts', 'mts', 'mpg', 'mpeg', 'vob', '3gp', 'asf'];
+    const ext = (item.path || '').split('.').pop().toLowerCase();
+    if (item.path && MPV_DIRECT_EXTS.includes(ext) && window.native && window.native.mpvStart) {
+      $('mediaTitle').textContent = item.title;
+      document.title = item.title + ' - 流光播放器';
+      $('resBadge').hidden = true;
+      P().setRate(Number(S().get('defaultRate')) || 1);
+      paintRate();
+      P().setVolume((S().get('defaultVolume') ?? 10) / 100);
+      enterMpv(item);
+      renderQueue();
+      return;
+    }
+
     $('mediaTitle').textContent = item.title;
     document.title = item.title + ' - 流光播放器';
     $('resBadge').hidden = true;
@@ -817,6 +898,7 @@
   /* ---------------- 播放器事件 ---------------- */
   function wirePlayerEvents() {
     P().on('loaded', (d) => {
+      hideBootSplash();          // 首帧元数据就绪，撤掉启动过渡态
       ffCancel();
       paintProgress(0, d.duration, 0);
       // 换片后重新套用默认倍速与音量（load() 会把 playbackRate 重置为 1）
@@ -900,6 +982,7 @@
     });
 
     P().on('error', ({ message, code }) => {
+      hideBootSplash();          // 加载失败也不能让启动态挡住错误提示
       const cur = P().current();
       $('spinner').hidden = true;
       // 解码不支持（4=编码不支持 / 3=解码出错）且有本地路径 → 自动切换内嵌 mpv 内核
@@ -1253,7 +1336,11 @@
     setTimeout(() => { if (video.paused) return; stage.classList.remove('ui-active'); }, 2600);
 
     if (window.native) {
-      window.native.onOpenPaths((paths) => openFiles(paths));
+      window.native.onOpenPaths((paths) => {
+        // 启动文件已由 query 同步处理，忽略可能重发的同一批路径，避免重复打开
+        if (hasStartup && paths && paths.length === STARTUP_PATHS.length && paths[0] === STARTUP_PATHS[0]) return;
+        openFiles(paths);
+      });
       window.native.info().then((info) => {
         window.__forceMpv = !!info.forceMpv;
         window.__appVersion = info.version || '';
@@ -1264,8 +1351,10 @@
       });
     }
 
-    // 预置演示：无媒体时显示空状态
-    if (!P().current()) emptyEl.classList.remove('hide');
+    // 带启动文件：boot 内立即起播（不再等 did-finish-load 的 IPC）；
+    // 无启动文件：保持空状态引导页。
+    if (hasStartup) openFiles(STARTUP_PATHS);
+    else if (!P().current()) emptyEl.classList.remove('hide');
   }
 
   document.addEventListener('DOMContentLoaded', boot);

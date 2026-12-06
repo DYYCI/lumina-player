@@ -6,6 +6,21 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const net = require('net');
 
+// 启动耗时诊断：仅 --timing 时启用，把关键节点时间戳写入临时日志。
+// 默认完全关闭，发布版不受影响（无额外 IO、无额外 IPC、无额外进程）。
+const TIMING = process.argv.includes('--timing');
+const T0 = Date.now();
+const TIMING_LOG = path.join(require('os').tmpdir(), 'lumina-timing.log');
+if (TIMING) { try { fs.writeFileSync(TIMING_LOG, ''); } catch { /* 忽略 */ } }
+function mark(tag) {
+  if (!TIMING) return;
+  try {
+    fs.appendFileSync(TIMING_LOG, '+' + String(Date.now() - T0).padStart(5) + 'ms  ' + tag + '\n');
+  } catch { /* 忽略 */ }
+}
+mark('main.js 脚本开始');
+let timingFirstFrame = false;
+
 const isDev = process.argv.includes('--dev');
 const shotArg = process.argv.find((a) => a.startsWith('--shot='));
 
@@ -37,6 +52,7 @@ function pickFilesFromArgv(argv) {
 }
 
 function createWindow() {
+  mark('createWindow 开始');
   const { workAreaSize } = screen.getPrimaryDisplay();
   const width = Math.min(1360, Math.max(1080, Math.round(workAreaSize.width * 0.78)));
   const height = Math.min(860, Math.max(640, Math.round(workAreaSize.height * 0.8)));
@@ -64,7 +80,24 @@ function createWindow() {
   });
 
   win.removeMenu();
-  win.loadFile(path.join(__dirname, 'src', 'index.html'));
+  mark('win 构造完成');
+  // 启动意图随页面 query 同步下发给渲染层：双击文件 /「打开方式」时，窗口第一帧
+  // 就知道要播什么，不必等 did-finish-load 再走一次 IPC。这是消除「先闪空界面」
+  // 的关键——原来文件参数要在页面加载完成后才推送，窗口却早已 ready-to-show。
+  const startupFiles = pickFilesFromArgv(process.argv.slice(1));
+  const loadOpts = startupFiles.length
+    ? { query: { startup: JSON.stringify(startupFiles), startupName: path.basename(startupFiles[0]) } }
+    : {};
+  win.loadFile(path.join(__dirname, 'src', 'index.html'), loadOpts);
+  mark('loadFile 已发起');
+
+  // 并行预热：页面加载（约 0.3s）与 mpv 进程启动 + 首帧解码（约 0.6s）同时进行，
+  // 首帧从「两段相加」变成「取较慢者」。只在这些容器上预热——渲染层 playIndex 对
+  // 同一组扩展名直接进 mpv，保证预热必定被 mpv:start 命中；其余格式走原路径不变。
+  if (startupFiles.length && shouldPrestartMpv(startupFiles[0])) {
+    mark('发起 mpv 并行预启动');
+    launchMpv({ filePath: startupFiles[0], volume: 0.1, rate: 1, startAt: 0, prestart: true });
+  }
 
   // 开发/自检模式下转发渲染层控制台，便于定位问题
   if (isDev || shotArg) {
@@ -73,7 +106,10 @@ function createWindow() {
     });
   }
 
+  // ready-to-show 表示页面已完成离屏渲染（顶层脚本已执行、启动态已铺好），
+  // 此时 show 出来的第一帧就是「正在打开视频…」，不会闪空状态或透明画布。
   win.once('ready-to-show', () => {
+    mark('ready-to-show（窗口显示）');
     win.show();
     if (isDev) win.webContents.openDevTools({ mode: 'detach' });
   });
@@ -96,13 +132,8 @@ function createWindow() {
   // 不再需要手动 hide/show、置顶或 Z 序重排。这里只同步画面区域的位置和大小
   //（owned 窗口不会随 owner 移动、缩放，必须显式 setBounds）。
 
-  // 启动参数里带文件（双击文件打开）
-  const startupFiles = pickFilesFromArgv(process.argv.slice(1));
-  if (startupFiles.length) {
-    win.webContents.once('did-finish-load', () => {
-      win.webContents.send('app:open-paths', startupFiles);
-    });
-  }
+  // 「app:open-paths」通道保留给后续由已运行实例转发的文件；
+  // 启动文件已在 loadFile 的 query 里同步下发，不再做 did-finish-load 后的延迟推送。
 
   // 无头截图自检：--shot=C:\path\shot.png  可配合 --shot-js="js代码"
   if (shotArg) {
@@ -269,9 +300,17 @@ function mpvSend(cmd) {
   } catch { /* 忽略 */ }
 }
 function mpvEmit(ev) {
+  if (TIMING && ev && ev.event === 'playback-restart') mark('mpv playback-restart');
+  if (TIMING && !timingFirstFrame && ev && ev.event === 'property-change'
+      && ev.name === 'time-pos' && Number(ev.data) > 0.2) {
+    timingFirstFrame = true;
+    mark('首帧确认 time-pos>0.2（撤启动态）');
+  }
   try { if (win && !win.isDestroyed()) win.webContents.send('mpv:event', ev); } catch { /* 忽略 */ }
 }
 function mpvStop() {
+  preFilePath = '';
+  pendingUnpause = false;
   mpvSend(['quit']);
   try { if (mpvSock && !mpvSock.destroyed) mpvSock.destroy(); } catch { /* 忽略 */ }
   mpvSock = null;
@@ -288,7 +327,10 @@ function mpvConnectPipe(tries) {
   if (tries <= 0 || !mpvProc) return;
   const sock = net.connect(MPV_PIPE);
   sock.on('connect', () => {
+    mark('mpv IPC 管道已连接');
     mpvSock = sock;
+    // UI 就绪早于管道连上时，放行指令会被暂缓，这里补发，避免 mpv 永久暂停
+    if (pendingUnpause) { pendingUnpause = false; mpvSend(['set', 'pause', 'no']); }
     for (const p of ['time-pos', 'duration', 'pause', 'speed', 'eof-reached']) {
       mpvSend(['observe_property', 0, p]);
     }
@@ -310,7 +352,42 @@ function mpvConnectPipe(tries) {
     setTimeout(() => mpvConnectPipe(tries - 1), 250);
   });
 }
-ipcMain.handle('mpv:start', (_e, { filePath, volume, rate, startAt }) => {
+// ---------- 并行预启动（启动提速） ----------
+// 实测：Electron 页面加载 ~0.48s 与 mpv 进程启动+首帧 ~0.67s 原本串行，合计 ~1.3s。
+// 这里把「建画面窗口 + spawn mpv」提前到 loadFile 之后，与页面加载并行；mpv 先 --pause，
+// 待渲染层 mpv:start 时再显示窗口、建立 owner 关系、补齐设置并放行播放。
+// ⚠️ owner 关系（win.setParentWindow）仍只在 UI 就绪后建立，与 1.1.13 实机验证过的
+//    时序一致；预启动阶段窗口隐藏、不建 owner，不触碰已经修好的窗口层级。
+let preFilePath = '';        // 已预启动、等待 mpv:start 命中的文件路径
+let pendingUnpause = false;  // UI 就绪早于 IPC 连上时，放行指令延后补发
+const PRESTART_EXTS = ['mkv', 'avi', 'wmv', 'flv', 'rmvb', 'rm', 'ts',
+  'm2ts', 'mts', 'mpg', 'mpeg', 'vob', '3gp', 'asf'];
+
+function shouldPrestartMpv(p) {
+  if (process.env.LUMINA_NO_PRESTART) return false;   // 一键回退到 1.1.15 串行启动
+  if (process.env.LUMINA_FORCE_MPV) return true;
+  return PRESTART_EXTS.includes(String(p || '').split('.').pop().toLowerCase());
+}
+
+function attachPrestartedMpv({ volume, rate, startAt }) {
+  // 显示画面窗口 + 建立 owner 关系：时机与 1.1.13 完全相同（UI 已就绪）。
+  mpvWin.showInactive();
+  mpvSyncBounds();
+  try { win.setParentWindow(mpvWin); } catch (e) { console.log('[mpv] setParentWindow failed:', e.message); }
+  applyTopmost();
+  mark('预启动命中：显示画面窗口 + setParentWindow');
+  // 补齐渲染层设置（预启动时用的是兜底默认值），再放行播放
+  mpvSend(['set', 'volume', String(Math.round((volume ?? 0.1) * 100))]);
+  mpvSend(['set', 'speed', String(rate ?? 1)]);
+  if (startAt > 0) mpvSend(['seek', String(Math.floor(startAt)), 'absolute']);
+  if (mpvSock && !mpvSock.destroyed) mpvSend(['set', 'pause', 'no']);
+  else pendingUnpause = true;
+  preFilePath = '';
+  mpvEmit({ event: 'mpv-ready' });   // 通知渲染层撤掉启动过渡态
+  return { ok: true, topmost: pinnedByUser, prestarted: true };
+}
+
+function launchMpv({ filePath, volume, rate, startAt, prestart }) {
   if (!win) return { ok: false, error: '窗口未就绪' };
   if (!fs.existsSync(MPV_EXE)) return { ok: false, error: '缺少内置解码内核 vendor/mpv/mpv.exe' };
   mpvStop();
@@ -334,12 +411,16 @@ ipcMain.handle('mpv:start', (_e, { filePath, volume, rate, startAt }) => {
     if (win && !win.isDestroyed() && !win.isFocused()) { try { win.focus(); } catch { /* 忽略 */ } }
   });
   mpvSyncBounds();
-  mpvWin.showInactive();
-  // ★ 架构核心：主窗口成为画面窗口的 owned window。
-  // Windows 从此保证「画面在下、UI 在上」且两者成组前置 / 隐藏，
-  // 置顶、moveTop、定时重排等所有补丁都不再需要。
-  try { win.setParentWindow(mpvWin); } catch (e) { console.log('[mpv] setParentWindow failed:', e.message); }
-  applyTopmost();   // 只在用户主动点图钉时置顶，默认保持普通层级
+  // ★ owner 关系只在 UI 就绪后建立（见 attachPrestartedMpv / 常规分支），时序与 1.1.13
+  //   实机验证过的版本完全一致。预启动阶段窗口保持隐藏、不建 owner，避免层级回归。
+  if (!prestart) {
+    mpvWin.showInactive();
+    // 架构核心：主窗口成为画面窗口的 owned window。Windows 从此保证「画面在下、UI 在上」
+    // 且两者成组前置 / 隐藏，置顶、moveTop、定时重排等所有补丁都不再需要。
+    try { win.setParentWindow(mpvWin); } catch (e) { console.log('[mpv] setParentWindow failed:', e.message); }
+    applyTopmost();   // 只在用户主动点图钉时置顶，默认保持普通层级
+  }
+  mark(prestart ? '预启动：画面窗口已建（隐藏，未建 owner）' : 'mpvWin 就绪 + setParentWindow 完成');
   const args = [
     '--wid=' + Number(mpvWin.getNativeWindowHandle().readBigUInt64LE(0)),
     '--no-border', '--no-osc', '--no-input-default-bindings', '--input-conf=', '--osc=no',
@@ -350,9 +431,12 @@ ipcMain.handle('mpv:start', (_e, { filePath, volume, rate, startAt }) => {
     '--volume=' + Math.round((volume ?? 0.1) * 100),
     '--speed=' + (rate ?? 1),
     '--start=' + Math.max(0, startAt ?? 0),
+    ...(prestart ? ['--pause=yes'] : []),   // 预热期间不播放：不出声、不错过片头
     filePath,
   ];
+  mark(prestart ? '预启动 spawn mpv（带 --pause）' : 'spawn mpv 前');
   mpvProc = spawn(MPV_EXE, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+  mark('spawn mpv 后');
   let mpvErrTail = '';
   mpvProc.on('error', (e) => { mpvErrTail = e.message; console.log('[mpv] spawn error:', e.message); });
   mpvProc.stderr && mpvProc.stderr.on('data', (d) => {
@@ -363,6 +447,9 @@ ipcMain.handle('mpv:start', (_e, { filePath, volume, rate, startAt }) => {
     }
   });
   mpvProc.on('close', (code) => {
+    // 预启动的 mpv 若提前退出（坏文件 / 不支持的格式），不能让 UI 就绪后的 mpv:start
+    // 误命中一个已死进程（否则会显示在空白画面上且永久暂停）；清掉标记走重新起播。
+    preFilePath = '';
     const reason = (mpvErrTail || '').split('\n').filter(Boolean).pop() || '';
     // 落盘最近一次 mpv 退出日志，便于排查打包版无法看控制台的问题
     try {
@@ -374,7 +461,19 @@ ipcMain.handle('mpv:start', (_e, { filePath, volume, rate, startAt }) => {
     mpvEmit({ event: 'mpv-exit', reason, code });
   });
   mpvConnectPipe(20);
-  return { ok: true, topmost: pinnedByUser };
+  preFilePath = prestart ? filePath : '';
+  return { ok: true, topmost: pinnedByUser, prestarted: !!prestart };
+}
+
+ipcMain.handle('mpv:start', (_e, opts) => {
+  mark('收到 mpv:start（渲染层 boot→openFiles→enterMpv 完成）');
+  const { filePath, volume, rate, startAt } = opts;
+  // 命中预启动：不重新 spawn，只补齐显示 / owner / 设置并放行播放
+  if (preFilePath && preFilePath === filePath && mpvProc && mpvWin && !mpvWin.isDestroyed()) {
+    return attachPrestartedMpv({ volume, rate, startAt });
+  }
+  // 路径不一致（或预启动失败）时，launchMpv 开头的 mpvStop 会清掉残留，走原流程
+  return launchMpv({ filePath, volume, rate, startAt, prestart: false });
 });
 ipcMain.handle('mpv:command', (_e, cmd) => { mpvSend(cmd); return true; });
 ipcMain.handle('mpv:stop', () => { mpvStop(); return true; });
@@ -437,6 +536,7 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 
 app.whenReady().then(() => {
+  mark('app.whenReady');
   createWindow();
   app.on('browser-window-created', (_e, w) => { w.removeMenu && w.removeMenu(); });
 });

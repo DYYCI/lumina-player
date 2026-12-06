@@ -166,6 +166,33 @@ input, select { font-family: inherit; }
   text-align: center;
 }
 
+/* 启动过渡态：双击文件打开时立即铺满播放区。
+   z-index 高于空状态与控制条，且自带不透明背景——mpv 模式下主窗口透明，
+   用它挡住「解码内核还没出首帧」期间透出的桌面/其他窗口。 */
+.boot-splash {
+  position: absolute; inset: 0; z-index: 12;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px;
+  background: radial-gradient(circle at 50% 42%, #151a22 0%, #0a0b0e 62%);
+  transition: opacity .28s var(--ease);
+}
+.boot-splash[hidden] { display: none; }
+.boot-splash.fade { opacity: 0; pointer-events: none; }
+.bs-logo { width: 54px; height: 54px; opacity: .9; filter: drop-shadow(0 8px 24px rgba(18,181,255,.35)); }
+.bs-logo svg { width: 100%; height: 100%; }
+.bs-ring {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.14);
+  border-top-color: var(--accent);
+  animation: bs-spin .8s linear infinite;
+}
+@keyframes bs-spin { to { transform: rotate(360deg); } }
+.bs-label { margin: 2px 0 0; font-size: 13px; color: #cfd8e4; letter-spacing: .5px; }
+.bs-file {
+  margin: 0; max-width: 70%; font-size: 11.5px; color: var(--text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
 /* 通用按钮 */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;

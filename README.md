@@ -2,7 +2,7 @@
 
 一个独立的桌面视频播放器，只专注**播放页**：本地文件、网络直链，以及一整套播放器功能项与设置面板。
 
-> 当前版本 **v1.1.13**。想直接用：到本仓库 Releases 下载 `LuminaPlayer Setup 1.1.13.exe`（安装版）或 `LuminaPlayer-1.1.13-portable.exe`（便携版）；想自己构建：按下面的「运行」操作。
+> 当前版本 **v1.1.18**。想直接用：到本仓库 Releases 下载 `LuminaPlayer.Setup.1.1.18.exe`（安装版，安装向导里可自定义安装目录、快捷方式名为「流光播放器」）或 `LuminaPlayer-1.1.18-portable.exe`（便携版，免安装、放在任意目录即可）；想自己构建：按下面的「运行」操作。
 >
 > 各版本改了什么见 [CHANGELOG.md](./CHANGELOG.md)。
 
